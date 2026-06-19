@@ -1,0 +1,27 @@
+# Sloth SLO spec — the human-authored source of monitoring/rules/slo-demo-app.yaml.
+# Regenerate the PrometheusRule with:
+#   sloth generate -i monitoring/slo/demo-app.slo.yaml -o monitoring/rules/slo-demo-app.yaml
+version: "prometheus/v1"
+service: "demo-app"
+labels:
+  team: platform
+slos:
+  - name: "requests-availability"
+    objective: 99.5
+    description: "99.5% of HTTP requests to demo-app succeed (non-5xx) over 30 days."
+    sli:
+      events:
+        error_query: sum(rate(http_requests_total{job="demo-app", code=~"5.."}[{{.window}}]))
+        total_query: sum(rate(http_requests_total{job="demo-app"}[{{.window}}]))
+    alerting:
+      name: DemoAppAvailability
+      labels:
+        slo: requests-availability
+      annotations:
+        runbook_url: "https://github.com/AbdullahAIOps/observability-slo-platform/blob/main/docs/runbooks/error-budget-burn.md"
+      page_alert:
+        labels:
+          severity: critical
+      ticket_alert:
+        labels:
+          severity: warning

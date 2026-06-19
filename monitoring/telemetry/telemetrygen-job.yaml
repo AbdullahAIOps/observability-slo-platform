@@ -1,0 +1,34 @@
+# On-demand trace generator to exercise the OTLP -> Collector -> Tempo pipeline
+# without writing SDK code. Apply with `make demo-telemetry`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: telemetrygen-traces
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: observability-demo
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: telemetrygen
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: telemetrygen
+          image: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.108.0
+          args:
+            - traces
+            - --otlp-endpoint=opentelemetry-collector.monitoring.svc.cluster.local:4317
+            - --otlp-insecure
+            - --traces=500
+            - --rate=25
+            - --service=telemetrygen-demo
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 64Mi

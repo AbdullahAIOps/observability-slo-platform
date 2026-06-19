@@ -1,0 +1,41 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-health-alerts
+  namespace: monitoring
+  labels:
+    release: kps
+spec:
+  groups:
+    - name: platform.health
+      rules:
+        - alert: DemoAppTargetMissing
+          expr: absent(up{job="demo-app"} == 1)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "demo-app has no healthy scrape targets"
+            description: "Prometheus cannot scrape demo-app for 5m — the workload may be down or the ServiceMonitor mislabeled."
+            runbook_url: "https://github.com/AbdullahAIOps/observability-slo-platform/blob/main/docs/runbooks/high-error-rate.md"
+        - alert: ObservabilityComponentDown
+          expr: up{namespace="monitoring", job=~"loki|tempo|opentelemetry-collector"} == 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Observability component {{ $labels.job }} is down"
+            description: "{{ $labels.job }} in namespace monitoring has been unreachable for 10m; telemetry may be lost."
+            runbook_url: "https://github.com/AbdullahAIOps/observability-slo-platform/blob/main/docs/runbooks/error-budget-burn.md"
+        - alert: PrometheusRemoteWriteBehind
+          expr: |
+            (rate(prometheus_remote_storage_samples_pending[5m]) > 0)
+            and
+            (rate(prometheus_remote_storage_samples_failed_total[5m]) > 0)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Prometheus remote-write is failing samples"
+            description: "Tempo metrics-generator remote-write to Prometheus is erroring; span metrics will be incomplete."
+            runbook_url: "https://github.com/AbdullahAIOps/observability-slo-platform/blob/main/docs/runbooks/error-budget-burn.md"

@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: demo-app-red-recording
+  namespace: monitoring
+  labels:
+    release: kps
+spec:
+  groups:
+    - name: demo-app.red.recording
+      interval: 30s
+      rules:
+        # job label defaults to the demo-app Service name (adjust if your
+        # ServiceMonitor sets a different jobLabel).
+        - record: path:http_requests:rate5m
+          expr: sum by (path) (rate(http_requests_total{job="demo-app"}[5m]))
+        - record: path:http_request_errors:rate5m
+          expr: sum by (path) (rate(http_requests_total{job="demo-app", code=~"5.."}[5m]))
+        - record: path:http_request_errors:ratio_rate5m
+          expr: |
+            sum by (path) (rate(http_requests_total{job="demo-app", code=~"5.."}[5m]))
+            /
+            sum by (path) (rate(http_requests_total{job="demo-app"}[5m]))
+        - record: job:http_request_duration_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="demo-app"}[5m])))
+        - record: job:http_request_duration_seconds:p99_5m
+          expr: histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job="demo-app"}[5m])))

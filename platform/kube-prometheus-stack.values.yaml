@@ -1,0 +1,114 @@
+# kube-prometheus-stack: Prometheus + Alertmanager + Grafana + exporters.
+fullnameOverride: kps
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    retentionSize: "18GB"
+    scrapeInterval: 30s
+    # Pick up ServiceMonitors / PrometheusRules from ALL namespaces, not just
+    # those carrying the Helm release label.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    # Enable exemplars (metric -> trace jump) and remote-write (Tempo metrics-generator).
+    enableFeatures:
+      - exemplar-storage
+    enableRemoteWriteReceiver: true
+    resources:
+      requests:
+        cpu: 300m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+
+alertmanager:
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: ["alertname", "namespace"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      receiver: "null"
+      routes:
+        - matchers: ['severity = "critical"']
+          receiver: pager
+        - matchers: ['severity = "warning"']
+          receiver: ticket
+    inhibit_rules:
+      # A firing critical silences the matching warning for the same alert.
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: ["alertname", "namespace"]
+    receivers:
+      - name: "null"
+      - name: pager
+        webhook_configs:
+          - url: "http://alert-bridge.monitoring.svc.cluster.local/pager"
+            send_resolved: true
+      - name: ticket
+        webhook_configs:
+          - url: "http://alert-bridge.monitoring.svc.cluster.local/ticket"
+            send_resolved: true
+
+grafana:
+  # In real use, set via grafana.admin.existingSecret rather than inline.
+  adminPassword: "change-me-via-existingSecret"
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+    datasources:
+      enabled: true
+  # Wire logs + traces alongside the bundled Prometheus datasource, with
+  # cross-signal correlation (logs<->traces, trace service map from metrics).
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki-gateway.monitoring.svc.cluster.local
+      jsonData:
+        derivedFields:
+          - name: TraceID
+            matcherRegex: "trace_id=(\\w+)"
+            datasourceUid: tempo
+            url: "$${__value.raw}"
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      access: proxy
+      url: http://tempo.monitoring.svc.cluster.local:3100
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          filterByTraceID: true
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true

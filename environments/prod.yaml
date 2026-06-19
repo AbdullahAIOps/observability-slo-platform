@@ -1,0 +1,6 @@
+# prod overrides (merged on top of default.yaml)
+prometheus:
+  retention: 30d
+demoApp:
+  replicaCount: 3
+  errorRate: "0.01"

@@ -1,0 +1,72 @@
+# Declarative install of the observability platform. One `helmfile sync` brings
+# up metrics, logs, traces, the OTel hub, and the demo workload, in order.
+#   helmfile -e default sync      # dev
+#   helmfile -e prod    sync      # prod overrides (retention, replicas, error rate)
+
+repositories:
+  - name: prometheus-community
+    url: https://prometheus-community.github.io/helm-charts
+  - name: grafana
+    url: https://grafana.github.io/helm-charts
+  - name: open-telemetry
+    url: https://open-telemetry.github.io/opentelemetry-helm-charts
+
+environments:
+  default:
+    values:
+      - environments/default.yaml
+  prod:
+    values:
+      - environments/default.yaml
+      - environments/prod.yaml
+---
+helmDefaults:
+  wait: true
+  timeout: 600
+  createNamespace: true
+  atomic: true
+
+# Pinned chart versions (confirm latest before showcasing — see README caveats).
+releases:
+  - name: kube-prometheus-stack
+    namespace: monitoring
+    chart: prometheus-community/kube-prometheus-stack
+    version: 62.7.0
+    values:
+      - platform/kube-prometheus-stack.values.yaml
+      - prometheus:
+          prometheusSpec:
+            retention: {{ .Values.prometheus.retention | quote }}
+
+  - name: loki
+    namespace: monitoring
+    chart: grafana/loki
+    version: 6.16.0
+    values:
+      - platform/loki.values.yaml
+
+  - name: tempo
+    namespace: monitoring
+    chart: grafana/tempo
+    version: 1.10.3
+    values:
+      - platform/tempo.values.yaml
+
+  - name: opentelemetry-collector
+    namespace: monitoring
+    chart: open-telemetry/opentelemetry-collector
+    version: 0.108.0
+    needs:
+      - monitoring/tempo
+      - monitoring/loki
+    values:
+      - platform/opentelemetry-collector.values.yaml
+
+  - name: demo-app
+    namespace: demo
+    chart: ./app/chart
+    needs:
+      - monitoring/kube-prometheus-stack
+    values:
+      - replicaCount: {{ .Values.demoApp.replicaCount }}
+        errorRate: {{ .Values.demoApp.errorRate | quote }}

@@ -1,0 +1,6 @@
+# dev defaults
+prometheus:
+  retention: 15d
+demoApp:
+  replicaCount: 2
+  errorRate: "0.05"

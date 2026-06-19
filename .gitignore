@@ -1,0 +1,15 @@
+# build artifacts
+demo-app
+/tmp/
+*.test
+# helm/helmfile
+charts/
+*.tgz
+.helmfile/
+# local kube
+kubeconfig
+*.kubeconfig
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
